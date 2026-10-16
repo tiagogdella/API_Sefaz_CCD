@@ -161,6 +161,47 @@ CT-e real (achada por acaso num teste), além do caso de erro (chave de NF-e →
       mesma janela** (válido até 22/09/2027, estava vencido desde 22/09/2026) — aproveitado o
       mesmo restart
 
+## Fase 8 — Fallback Ciência → Confirmação (prazo de 10 dias vencido)
+
+> Gatilho (16/10/2026): usuário levou `502` consultando uma NF-e real da Della
+> (`35260905027916000159550010000256671288908650`) que ninguém tinha "visto" ainda. Causa:
+> `cStat 596` — a "Ciência da Emissão" (evento automático que o sistema manda quando só acha o
+> resumo `resNFe`) tem prazo de **só 10 dias** a partir da autorização da NF-e (Ajuste SINIEF
+> 44/2020), bem mais curto que os 90/180 dias dos outros eventos de manifestação. Como a nota já
+> tinha mais de 10 dias, a Ciência foi rejeitada e o sistema desistia (502), mesmo a nota estando
+> dentro do prazo de **Confirmação da Operação**.
+
+- [x] **Confirmado contra produção (16/10/2026)**: mandar `tpEvento 210200` (Confirmação da
+      Operação) em vez de `210210` (Ciência) pra essa mesma chave → `cStat 135` ("Evento
+      registrado e vinculado a NF-e", protocolo `591265784619773`). Reconsultando depois: `cStat
+      138` com o documento **completo** (`nfeProc`), não mais só o resumo. Prova o conceito.
+- [x] **Implementado em `app/services/manifestacao.py`**: extraído `_build_event`/`_send_event`
+      genéricos (reaproveitados por `send_awareness_event` e o novo `send_confirmation_event`);
+      nova exceção `AwarenessEventExpiredError(SefazError)`, levantada especificamente quando
+      `cStat == 596` ao mandar Ciência. Log de "manifestacao result" passou a incluir `evento` e
+      `x_motivo` (antes só logava `c_stat`, o que dificultou investigar esse caso — tive que
+      reproduzir manualmente pra conseguir o texto real do erro)
+- [x] **`app/services/sefaz_client.py`**: `get_full_document` agora captura
+      `AwarenessEventExpiredError` e tenta `send_confirmation_event` antes de desistir, só
+      reconsultando a SEFAZ depois disso (igual ao fluxo já existente)
+- [x] `python -m pytest` — 21 testes passando, sem regressão (nenhum teste automatizado novo —
+      a lógica de assinatura/rede de `manifestacao.py` nunca teve cobertura de teste, mesmo
+      padrão de antes; validação é contra produção real, não mock)
+- [ ] **⚠️ Pendente — não confirmado de ponta a ponta**: a chave usada pra provar o conceito já
+      ficou resolvida depois do teste manual (a Confirmação foi registrada de verdade nela), então
+      ela não serve mais pra testar o **código novo** rodando a sequência inteira sozinho (achar
+      `resNFe` → Ciência falha com 596 → cai pro fallback → manda Confirmação → reconsulta). Falta
+      uma chave real, ainda não vista por ninguém, com mais de 10 dias, pra validar isso de fato.
+      Até lá: lógica revisada manualmente (é só um `try/except` em volta de uma chamada já
+      testada separadamente), mas o monitoramento de logs é que vai confirmar o primeiro
+      acionamento real do fallback em produção (procurar por
+      `"ciencia expired, falling back to confirmacao"` nos logs)
+
+**Risco aceito e explicado ao usuário**: diferente de Ciência (neutro), Confirmação da Operação
+é uma declaração de que a operação realmente aconteceu — depois dela, o emitente não consegue
+mais cancelar a NF-e. Assumimos que isso é seguro pro caso de uso (notas de compras reais da
+própria empresa), não pra qualquer nota genérica.
+
 ---
 
 ## Notas de decisão
