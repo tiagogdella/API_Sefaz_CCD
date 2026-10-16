@@ -106,7 +106,17 @@ def get_full_document(access_key: str, profile: CertificateProfile) -> str:
 
     if document.lstrip().startswith("<resNFe"):
         log_event(logger, logging.INFO, "sending manifestacao", access_key=access_key, profile=profile.name)
-        manifestacao.send_awareness_event(access_key, profile)
+        try:
+            manifestacao.send_awareness_event(access_key, profile)
+        except manifestacao.AwarenessEventExpiredError as e:
+            # Prazo de 10 dias da Ciencia da Emissao ja passou (Ajuste SINIEF 44/2020) - tenta
+            # Confirmacao da Operacao, que tem prazo de 90/180 dias e nao exige Ciencia previa.
+            # Confirmado contra producao em 16/10/2026 (ver TODO.md).
+            log_event(
+                logger, logging.INFO, "ciencia expired, falling back to confirmacao",
+                access_key=access_key, profile=profile.name, reason=str(e),
+            )
+            manifestacao.send_confirmation_event(access_key, profile)
 
         raw_response = query_by_access_key(access_key, profile)
         c_stat, x_motivo = parse_status(raw_response)
