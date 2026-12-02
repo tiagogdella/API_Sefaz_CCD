@@ -8,10 +8,17 @@ from app.schemas.cte import CTeQueryRequest
 from app.services import cte_client
 from app.schemas.nfse import NFSeQueryRequest
 from app.services import nfse_client
+from app.core.logging_config import log_event
+import logging
 
 configure_logging()
 
 app = FastAPI(title="API Sefaz")
+logger = logging.getLogger("api")
+
+
+def _log_sefaz_error(access_key: str, error: Exception) -> None:
+    log_event(logger, logging.WARNING, "sefaz error", access_key=access_key, error=str(error))
 
 @app.get("/health")
 def health():
@@ -26,6 +33,7 @@ def query_xml(payload: NFeQueryRequest):
     except sefaz_client.SefazNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
     except sefaz_client.SefazError as e:
+        _log_sefaz_error(payload.access_key, e)
         raise HTTPException(status_code=502, detail=str(e)) from e
 
     return Response(content=xml_document, media_type="application/xml")
@@ -40,6 +48,7 @@ def query_nfe(payload: NFeQueryRequest):
     except sefaz_client.SefazNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
     except sefaz_client.SefazError as e:
+        _log_sefaz_error(payload.access_key, e)
         raise HTTPException(status_code=502, detail=str(e)) from e
 
     return nfe_parser.parse_nfe_proc(xml_document, profile_name)
@@ -53,6 +62,7 @@ def query_cte_xml(payload: CTeQueryRequest):
     except sefaz_client.SefazNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
     except sefaz_client.SefazError as e:
+        _log_sefaz_error(payload.access_key, e)
         raise HTTPException(status_code=502, detail=str(e)) from e
 
     return Response(content=xml_document, media_type="application/xml")
@@ -67,6 +77,7 @@ def query_nfse_xml(payload: NFSeQueryRequest):
     except sefaz_client.SefazNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
     except sefaz_client.SefazError as e:
+        _log_sefaz_error(payload.access_key, e)
         raise HTTPException(status_code=502, detail=str(e)) from e
 
     return Response(content=xml_document, media_type="application/xml")

@@ -31,5 +31,13 @@ COPY app ./app
 COPY openssl_legacy.cnf ./
 ENV OPENSSL_CONF=/app/openssl_legacy.cnf
 
+# www.nfe.fazenda.gov.br (NFeRecepcaoEvento4 - manifestacao) passou a usar Let's Encrypt
+# com a raiz "ISRG Root YR" (a partir de 19/10/2026), que ainda nao esta no certifi
+# (conferido ate certifi 2026.11.20). Monta um bundle = certifi + Root YR.
+# Pode remover quando o certifi incluir a Root YR.
+COPY ca/isrg-root-yr.pem ./ca/
+RUN cat "$(python -c 'import certifi; print(certifi.where())')" ca/isrg-root-yr.pem > ca/ca-bundle.pem
+ENV REQUESTS_CA_BUNDLE=/app/ca/ca-bundle.pem
+
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
